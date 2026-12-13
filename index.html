@@ -75,6 +75,16 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 @media(hover:hover){.goal-option:hover,.chip:hover,.atlasBar button:hover,.item-actions button:hover,.session-tab:hover{border-color:#a1a6b6}.goal-option:has(:checked):hover{border-color:#ff94a0}}
 }
 @media print{body{background:#fff;color:#000}.topbar,.hero,.anatomy,.actions,.bottom,.chip,.btn,.mobile-jump{display:none!important}.layout{display:block}.panel{background:#fff;color:#000;border:0}.item{color:#000;background:#fff}.item input,.item textarea{color:#000}.app{max-width:none}}
+#sessionDialog{width:min(420px,calc(100% - 32px));margin:auto;padding:24px;color:#fafafa;background:#171820;border:1px solid #444651;border-radius:18px;box-shadow:0 20px 70px #0009}
+#sessionDialog::backdrop{background:#05060bd9;backdrop-filter:blur(4px)}
+#sessionDialog h2{font-size:21px;margin:0 0 12px}
+#sessionDialog p{color:#c6c8d3;line-height:1.55;margin:0 0 24px;overflow-wrap:anywhere}
+#removeName{color:white}
+.delete-actions{display:flex;justify-content:flex-end;gap:12px;flex-wrap:wrap}
+.delete-actions .btn{min-height:46px;flex:1}
+#confirmRemove{background:#c91c33;border-color:#ef4255}
+#confirmRemove:hover{background:#ad1326}
+body:has(#sessionDialog[open]){overflow:hidden}
 </style>
 </head>
 <body><div class="app">
@@ -100,6 +110,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <div class="session-toolbar"><strong>Exercices / mouvements</strong><button class="btn small" id="addExerciseBtn">＋ Ajouter un exercice</button></div><div class="session-items" id="sessionItems"></div></div><div class="session-summary"><div class="metric"><b id="exerciseMetric">0</b><span>Exercices dans la séance</span></div><div class="metric"><b id="cardioMetric">0 min</b><span>Cardio de la séance</span></div><div class="metric"><b id="muscleMetric">0</b><span>Groupes musculaires ciblés</span></div></div><div class="actions"><button class="btn primary" id="shareBtn">⇧ Exporter / partager le programme</button><div class="actions-row"><button class="btn" id="saveBtn">↓ Sauvegarder JSON</button><button class="btn" id="importBtn">↑ Importer JSON</button></div><div class="actions-row"><button class="btn" id="copyBtn">▤ Copier le texte</button><button class="btn" id="imageBtn">▧ Fiche PNG</button></div><button class="btn ghost" id="printBtn">⎙ Imprimer / PDF</button></div><div class="validation-errors" id="validationErrors" role="alert" aria-live="assertive" tabindex="-1" hidden></div><div class="footnote">Le formulaire repart à zéro à chaque ouverture. Exporte un JSON pour conserver ton programme et le réimporter ensuite.</div></section>
 </main><footer class="bottom"><span>© Discipline Athletic — Programme Studio · Version 1.6.1</span><span>Conçu pour l'accompagnement sportif · Un programme se personnalise selon les capacités de l'athlète.</span></footer></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div><input id="fileInput" type="file" accept=".json,application/json" hidden>
+<dialog id="sessionDialog" aria-labelledby="removeTitle" aria-describedby="removeDescription">
+<h2 id="removeTitle">Supprimer cette séance ?</h2>
+<p id="removeDescription">La séance « <strong id="removeName"></strong> » et tous ses exercices seront supprimés du programme. Cette action est irréversible.</p>
+<div class="delete-actions"><button type="button" class="btn" id="cancelRemove" autofocus>Annuler</button><button type="button" class="btn" id="confirmRemove">Supprimer</button></div>
+</dialog>
 <div class="modal-back" id="shareModal" role="dialog" aria-modal="true" aria-labelledby="shareTitle"><div class="modal"><button class="modal-close" id="closeModal" aria-label="Fermer">×</button><div class="eyebrow">DISCIPLINE ATHLETIC</div><h2 id="shareTitle">Partager le programme</h2><p>Deux usages : une <b>fiche visuelle PNG</b> à envoyer à l'athlète, ou un <b>fichier JSON</b> qu'un autre coach peut importer dans cette application pour retrouver toutes les données.</p><div><button class="btn primary" id="modalPng">▧ Télécharger la fiche PNG</button><button class="btn" id="modalJson">↓ Télécharger le JSON</button><button class="btn" id="modalCopy">▤ Copier le programme</button></div><p style="font-size:12px">Pour l'envoyer à Frédéric : télécharge la fiche puis joins-la à ton message. Tu peux également copier le récapitulatif ci-dessous.</p><textarea id="shareText" readonly aria-label="Texte récapitulatif du programme"></textarea><p style="font-size:11px">Le partage automatique par lien nécessite un hébergement et, pour synchroniser les modifications entre personnes, un service de stockage.</p></div></div>
 <script>
 'use strict';
@@ -151,7 +166,21 @@ function renderItems(){const s=currentSession();if(!s)return;$('sessionName').va
 $('addExerciseBtn').onclick=()=>{currentSession().items.push({name:'',details:''});persist();renderItems();toast('Exercice ajouté')};
 $('sessionName').oninput=e=>{currentSession().name=e.target.value;persist();renderTabs()};
 $('cardioRange').oninput=e=>{currentSession().cardio=Number(e.target.value)||0;persist();$('cardioValue').textContent=formatCardio(currentSession().cardio);$('cardioMetric').textContent=formatCardio(currentSession().cardio)};
-$('deleteSession').onclick=()=>{if(state.sessions.length===1){toast('Conserve au moins une séance');return}if(!confirm('Supprimer cette séance et son contenu ?'))return;state.sessions.splice(state.active,1);state.active=Math.max(0,state.active-1);persist();renderTabs();renderItems()};
+$('deleteSession').onclick=()=>{if(state.sessions.length===1){toast('Conserve au moins une séance');return}
+ const dialog=$('sessionDialog'), session=currentSession();
+ $('removeName').textContent=sessionLabel(state.active);
+ $('cancelRemove').onclick=()=>dialog.close();
+ $('confirmRemove').onclick=()=>{
+   dialog.close();
+   if(currentSession()!==session||state.sessions.length<=1)return;
+   state.sessions.splice(state.active,1);
+   state.active=Math.max(0,state.active-1);
+   persist();renderTabs();renderItems();
+   $('sessionName').focus({preventScroll:true});
+   toast('Séance supprimée');
+ };
+ dialog.showModal();
+};
 function detailLines(value){return String(value||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean)}
 function bulletLinesText(value,indent='      '){return detailLines(value).map(x=>indent+'• '+x)}
 function summary(){return ['DISCIPLINE ATHLETIC — PROGRAMME D’ENTRAÎNEMENT',state.name||'Programme sans titre','Athlète : '+(state.client||'Non renseigné'),'Objectifs : '+goalsLabel()+' · Durée : '+(state.duration||'—')+' semaine(s)','Groupes musculaires : '+(state.selected.map(m=>MUSCLES.find(x=>x[0]===m)?.[1]).filter(Boolean).join(', ')||'Aucun'),...(state.shared.length?['Programme entier : '+labels(state.shared)]:[]),' ',...state.sessions.flatMap((s,i)=>[`${i+1}. ${sessionLabel(i)}`,...(s.muscles?.length?['   Muscles : '+labels(s.muscles)]:[]),...s.items.filter(e=>e.name.trim()||e.details.trim()).flatMap((e,j)=>[`   ${j+1}) ${e.name||'Exercice à préciser'}`,...bulletLinesText(e.details)]),...(s.items.some(e=>e.name.trim()||e.details.trim())?[]:['   Aucun exercice renseigné']),...(state.notes?['   --------------------','   CONSIGNES MUSCULATION :',...bulletLinesText(state.notes,'   ')]:[]),'   ====================',`   ❤ CARDIO : ${formatCardio(s.cardio)}`,''])].join('\n')}
